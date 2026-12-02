@@ -1,0 +1,1605 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>一鍵掃描食物熱量計算器</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
+          },
+        },
+      },
+    };
+  </script>
+  <style>
+    body {
+      font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', sans-serif;
+      background-color: #f8fafc;
+      color: #0f172a;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+    .no-scrollbar {
+      -ms-overflow-style: none;
+      scrollbar-width: none;
+    }
+  </style>
+</head>
+<body class="min-h-screen antialiased">
+  <div class="max-w-4xl mx-auto px-4 py-5 sm:px-6 sm:py-8">
+    <!-- Header -->
+    <header class="flex items-center justify-between gap-3 mb-5">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-sm">
+          <i data-lucide="scan-line" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-lg sm:text-xl font-bold tracking-tight text-slate-900">一鍵掃描食物熱量</h1>
+          <p id="today-date-label" class="text-xs text-slate-500"></p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="open-goal-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-medium text-slate-700 hover:bg-slate-50 active:scale-[0.98] transition shadow-sm">
+          <i data-lucide="target" class="w-4 h-4 text-emerald-600"></i>
+          <span>目標</span>
+        </button>
+        <button id="open-clear-btn" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white border border-slate-200 text-xs sm:text-sm font-medium text-slate-600 hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 active:scale-[0.98] transition shadow-sm">
+          <i data-lucide="trash-2" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">清空</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- Summary Dashboard -->
+    <section class="grid grid-cols-1 md:grid-cols-12 gap-4 mb-5">
+      <div class="md:col-span-7 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm flex flex-col justify-between">
+        <div>
+          <div class="flex items-baseline justify-between mb-2">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">今日攝取總覽</span>
+            <span id="goal-badge" class="text-xs font-medium text-slate-500">目標 1,800 kcal</span>
+          </div>
+          <div class="flex items-baseline gap-2 mb-3">
+            <span id="total-kcal" class="text-3xl sm:text-4xl font-bold tracking-tight text-slate-900">0</span>
+            <span class="text-sm font-medium text-slate-500">kcal</span>
+            <span id="remaining-kcal" class="ml-auto text-sm font-semibold text-emerald-600">還可攝取 1,800 kcal</span>
+          </div>
+          <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden mb-4">
+            <div id="kcal-progress-bar" class="h-full bg-emerald-500 rounded-full transition-all duration-300" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Macros quick stats -->
+        <div class="grid grid-cols-3 gap-2.5 pt-3 border-t border-slate-100">
+          <div class="rounded-xl bg-slate-50 px-3 py-2">
+            <div class="text-[11px] text-slate-500 mb-0.5">蛋白質</div>
+            <div class="text-sm font-bold text-slate-800"><span id="total-protein">0</span> <span class="text-xs font-normal text-slate-500">g</span></div>
+          </div>
+          <div class="rounded-xl bg-slate-50 px-3 py-2">
+            <div class="text-[11px] text-slate-500 mb-0.5">碳水化合物</div>
+            <div class="text-sm font-bold text-slate-800"><span id="total-carbs">0</span> <span class="text-xs font-normal text-slate-500">g</span></div>
+          </div>
+          <div class="rounded-xl bg-slate-50 px-3 py-2">
+            <div class="text-[11px] text-slate-500 mb-0.5">脂肪</div>
+            <div class="text-sm font-bold text-slate-800"><span id="total-fat">0</span> <span class="text-xs font-normal text-slate-500">g</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Meal Distribution Chart -->
+      <div class="md:col-span-5 bg-white rounded-2xl border border-slate-200/80 p-5 shadow-sm flex flex-col">
+        <div class="flex items-center justify-between mb-2">
+          <span class="text-xs font-semibold uppercase tracking-wider text-slate-400">各餐熱量分佈</span>
+          <span class="text-[11px] text-slate-400">單位：kcal</span>
+        </div>
+        <div class="relative h-40 w-full flex-1">
+          <canvas id="meal-chart"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Workspace Tabs (Scan-First) -->
+    <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden mb-6">
+      <div class="flex border-b border-slate-100 bg-slate-50/60 px-2 pt-2 gap-1 overflow-x-auto no-scrollbar">
+        <button type="button" data-tab="photo" class="tab-btn shrink-0 px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-b-2 border-emerald-600 text-emerald-700 bg-white transition inline-flex items-center gap-1.5">
+          <i data-lucide="camera" class="w-3.5 h-3.5"></i>
+          <span>一鍵掃描</span>
+        </button>
+        <button type="button" data-tab="log" class="tab-btn shrink-0 px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-medium rounded-t-xl border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition inline-flex items-center gap-1.5">
+          <span>今日紀錄</span>
+          <span id="log-count-badge" class="px-1.5 py-0.5 text-[11px] rounded-full bg-slate-200 text-slate-700 font-semibold">0</span>
+        </button>
+        <button type="button" data-tab="database" class="tab-btn shrink-0 px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-medium rounded-t-xl border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition">
+          台灣食物庫
+        </button>
+        <button type="button" data-tab="custom" class="tab-btn shrink-0 px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-medium rounded-t-xl border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition">
+          自訂輸入
+        </button>
+      </div>
+
+      <!-- Tab 1 (Default): One-Tap Photo Scan -->
+      <div id="panel-photo" class="p-4 sm:p-5">
+        <!-- API Key Status Bar -->
+        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 mb-4">
+          <div class="flex items-center gap-2 text-xs">
+            <span id="api-status-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+            <span id="api-status-text" class="text-slate-600 font-medium">尚未設定 Gemini API Key（僅存於本機）</span>
+          </div>
+          <button id="open-api-modal-btn" type="button" class="px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition">
+            設定 Key
+          </button>
+        </div>
+
+        <!-- One-Tap Camera Hero -->
+        <input id="photo-input" type="file" accept="image/*" capture="environment" class="hidden" />
+        <div class="space-y-3">
+          <button id="one-tap-scan-btn" type="button" class="w-full py-4 px-5 rounded-2xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white shadow-sm transition flex items-center justify-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+              <i data-lucide="camera" class="w-5 h-5"></i>
+            </div>
+            <div class="text-left">
+              <div class="text-base font-bold leading-tight">一鍵拍照／選圖計算熱量</div>
+              <div class="text-xs text-emerald-100 mt-0.5">拍完立即自動辨識菜色、份量與熱量</div>
+            </div>
+          </button>
+
+          <div class="flex flex-wrap items-center justify-between gap-2 px-1">
+            <div class="flex flex-wrap items-center gap-3">
+              <label class="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+                <input id="web-grounding-toggle" type="checkbox" checked class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+                <span>聯網搜尋校正熱量</span>
+              </label>
+              <label class="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+                <input id="auto-add-toggle" type="checkbox" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+                <span>自動加入今日紀錄</span>
+              </label>
+            </div>
+            <div class="flex items-center gap-1.5 text-xs text-slate-500">
+              <span>餐別：</span>
+              <select id="photo-meal-select" class="px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-xs font-medium text-slate-700">
+                <option value="早餐">早餐</option>
+                <option value="午餐">午餐</option>
+                <option value="晚餐">晚餐</option>
+                <option value="點心">點心</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Preview & Status -->
+        <div id="photo-preview-wrap" class="hidden mt-4 rounded-2xl border border-slate-200 bg-slate-50/60 p-4">
+          <div class="flex flex-col sm:flex-row items-center gap-4">
+            <img id="photo-preview" alt="餐點預覽" class="w-full sm:w-40 h-40 rounded-xl object-cover border border-slate-200 bg-white shrink-0" />
+            <div class="flex-1 w-full text-center sm:text-left space-y-2">
+              <div id="scan-status-badge" class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700">
+                <span>準備就緒</span>
+              </div>
+              <p id="scan-status-desc" class="text-xs text-slate-500">系統會在選圖後自動開始解析。</p>
+              <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2 pt-1">
+                <button id="reselect-photo-btn" type="button" class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white text-xs font-semibold text-slate-600 hover:bg-slate-50">
+                  換一張照片
+                </button>
+                <button id="analyze-photo-btn" type="button" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition">
+                  <i data-lucide="rotate-cw" class="w-3.5 h-3.5"></i>
+                  <span>重新解析</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Analysis Error / Notice -->
+        <div id="photo-error-box" class="hidden mt-4 rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs text-rose-700 flex flex-col gap-2">
+          <span id="photo-error-msg" class="break-words leading-relaxed"></span>
+          <div>
+            <button id="fallback-db-btn" type="button" class="underline font-semibold">改用食物庫手動對照 →</button>
+          </div>
+        </div>
+
+        <!-- Parsed Results -->
+        <div id="photo-results-wrap" class="hidden mt-5 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-emerald-50/70 border border-emerald-200/70 rounded-xl px-4 py-3">
+            <div>
+              <div class="text-xs font-semibold text-emerald-800">掃描估算總熱量</div>
+              <div id="photo-summary-note" class="text-lg font-bold text-emerald-700">0 kcal</div>
+            </div>
+            <button id="add-all-photo-btn" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs sm:text-sm font-semibold hover:bg-emerald-700 active:scale-[0.98] transition shadow-sm">
+              確認加入今日紀錄
+            </button>
+          </div>
+          <div id="photo-results-list" class="space-y-2.5"></div>
+          <div id="photo-grounding-box" class="hidden rounded-xl bg-slate-50 border border-slate-200/80 p-3 text-xs space-y-1.5">
+            <div class="font-semibold text-slate-700 flex items-center gap-1.5">
+              <i data-lucide="globe" class="w-3.5 h-3.5 text-emerald-600"></i>
+              <span>網路查證來源</span>
+            </div>
+            <div id="photo-grounding-links" class="flex flex-wrap gap-1.5"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: Today's Log -->
+      <div id="panel-log" class="hidden p-4 sm:p-5">
+        <div id="log-container" class="space-y-4"></div>
+      </div>
+
+      <!-- Tab 3: Food Database -->
+      <div id="panel-database" class="hidden p-4 sm:p-5">
+        <div class="flex flex-col sm:flex-row gap-3 mb-4">
+          <div class="relative flex-1 flex gap-2">
+            <div class="relative flex-1">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+              <input id="food-search" type="text" placeholder="搜尋食物（例如：雞腿、白飯、珍奶、地瓜）" class="w-full pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50/70 text-sm focus:bg-white focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 transition" />
+            </div>
+            <button id="online-search-btn" type="button" class="shrink-0 inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 active:scale-[0.98] transition">
+              <i data-lucide="globe" class="w-3.5 h-3.5"></i>
+              <span>聯網查熱量</span>
+            </button>
+          </div>
+          <div class="flex items-center gap-2">
+            <label for="default-meal-select" class="text-xs font-medium text-slate-500 whitespace-nowrap">加入至</label>
+            <select id="default-meal-select" class="px-3 py-2.5 rounded-xl border border-slate-200 bg-white text-sm font-medium text-slate-700 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
+              <option value="早餐">早餐</option>
+              <option value="午餐">午餐</option>
+              <option value="晚餐">晚餐</option>
+              <option value="點心">點心</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Category Pills -->
+        <div id="category-pills" class="flex items-center gap-2 overflow-x-auto no-scrollbar pb-2 mb-3">
+          <button type="button" data-cat="全部" class="cat-pill shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-900 text-white transition">全部</button>
+          <button type="button" data-cat="便當外食" class="cat-pill shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 transition">便當外食</button>
+          <button type="button" data-cat="原型食材" class="cat-pill shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 transition">原型食材</button>
+          <button type="button" data-cat="手搖飲品" class="cat-pill shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 transition">手搖飲品</button>
+          <button type="button" data-cat="水果類" class="cat-pill shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 transition">水果類</button>
+          <button type="button" data-cat="我的常用" class="cat-pill shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 transition">我的常用</button>
+        </div>
+
+        <!-- Online Search Status -->
+        <div id="online-search-status" class="hidden mb-3 rounded-xl bg-emerald-50/70 border border-emerald-200/70 px-3.5 py-2 text-xs text-emerald-800 flex items-center justify-between gap-2">
+          <span id="online-search-msg"></span>
+          <button id="clear-online-btn" type="button" class="underline font-semibold shrink-0">返回本地資料庫</button>
+        </div>
+
+        <!-- Food List -->
+        <div id="food-list" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 max-h-[420px] overflow-y-auto pr-1"></div>
+      </div>
+
+      <!-- Tab 4: Custom Entry -->
+      <div id="panel-custom" class="hidden p-4 sm:p-5">
+        <form id="custom-food-form" class="space-y-4 max-w-lg">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="sm:col-span-2">
+              <label for="custom-name" class="block text-xs font-semibold text-slate-600 mb-1">食物名稱 *</label>
+              <input id="custom-name" type="text" required placeholder="例如：超商茶葉蛋、自製沙拉" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500" />
+            </div>
+            <div>
+              <label for="custom-kcal" class="block text-xs font-semibold text-slate-600 mb-1">熱量 (kcal) *</label>
+              <input id="custom-kcal" type="number" min="0" step="1" required placeholder="例如：150" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500" />
+            </div>
+            <div>
+              <label for="custom-meal" class="block text-xs font-semibold text-slate-600 mb-1">餐別</label>
+              <select id="custom-meal" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500">
+                <option value="早餐">早餐</option>
+                <option value="午餐">午餐</option>
+                <option value="晚餐">晚餐</option>
+                <option value="點心">點心</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-3">
+            <div>
+              <label for="custom-protein" class="block text-xs font-medium text-slate-500 mb-1">蛋白質 (g)</label>
+              <input id="custom-protein" type="number" min="0" step="0.1" placeholder="選填" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500" />
+            </div>
+            <div>
+              <label for="custom-carbs" class="block text-xs font-medium text-slate-500 mb-1">碳水 (g)</label>
+              <input id="custom-carbs" type="number" min="0" step="0.1" placeholder="選填" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500" />
+            </div>
+            <div>
+              <label for="custom-fat" class="block text-xs font-medium text-slate-500 mb-1">脂肪 (g)</label>
+              <input id="custom-fat" type="number" min="0" step="0.1" placeholder="選填" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500" />
+            </div>
+          </div>
+
+          <label class="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
+            <input id="custom-save-preset" type="checkbox" class="rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+            <span>同時儲存到「我的常用」食物庫</span>
+          </label>
+
+          <div>
+            <button type="submit" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 active:scale-[0.99] transition shadow-sm">
+              加入今日紀錄
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Footer Tip -->
+    <p class="text-center text-xs text-slate-400">
+      聯網整合 Open Food Facts（近 500 萬筆全球食品）、USDA 美國農業部（38 萬筆食材）與衛福部食藥署／台灣營養師公開資料。
+    </p>
+  </div>
+
+  <!-- Gemini API Key Modal -->
+  <div id="api-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl border border-slate-100">
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="text-base font-bold text-slate-900">設定 Gemini API Key</h2>
+        <button id="close-api-modal-btn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <p class="text-xs text-slate-500 leading-relaxed mb-3">
+        一鍵掃描會使用 Google Gemini 視覺模型辨識餐點與估算份量。你的 API Key 只會儲存在這台裝置的瀏覽器本機，不會傳送到其他第三方伺服器。
+      </p>
+      <div class="space-y-3">
+        <div>
+          <label for="api-key-input" class="block text-xs font-semibold text-slate-600 mb-1">Gemini API Key</label>
+          <input id="api-key-input" type="password" placeholder="AQ.... 或 AIzaSy..." class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500" />
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-1">
+          <button id="clear-api-key-btn" type="button" class="px-3 py-2 rounded-xl text-xs font-medium text-rose-600 hover:bg-rose-50 transition">清除 Key</button>
+          <div class="flex gap-2">
+            <button id="cancel-api-modal-btn" type="button" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50">取消</button>
+            <button id="save-api-key-btn" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700">儲存</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Goal & TDEE Modal -->
+  <div id="goal-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl border border-slate-100">
+      <div class="flex items-center justify-between mb-4">
+        <h2 class="text-base font-bold text-slate-900">每日熱量目標設定</h2>
+        <button id="close-goal-btn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <div class="space-y-4">
+        <div>
+          <label for="goal-input" class="block text-xs font-semibold text-slate-600 mb-1">直接設定每日目標 (kcal)</label>
+          <div class="flex gap-2">
+            <input id="goal-input" type="number" min="800" max="6000" step="50" class="flex-1 px-3.5 py-2 rounded-xl border border-slate-200 text-sm focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500" />
+            <button id="save-goal-btn" type="button" class="px-4 py-2 rounded-xl bg-emerald-600 text-white text-sm font-semibold hover:bg-emerald-700 transition">套用</button>
+          </div>
+        </div>
+
+        <div class="pt-3 border-t border-slate-100">
+          <div class="text-xs font-semibold text-slate-700 mb-2">或用基本資料估算 TDEE（每日總消耗熱量）</div>
+          <div class="grid grid-cols-2 gap-2.5 mb-2.5">
+            <div>
+              <label for="tdee-gender" class="block text-[11px] text-slate-500 mb-1">生理性別</label>
+              <select id="tdee-gender" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs">
+                <option value="male">男性</option>
+                <option value="female">女性</option>
+              </select>
+            </div>
+            <div>
+              <label for="tdee-age" class="block text-[11px] text-slate-500 mb-1">年齡</label>
+              <input id="tdee-age" type="number" min="12" max="100" value="30" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+            </div>
+            <div>
+              <label for="tdee-height" class="block text-[11px] text-slate-500 mb-1">身高 (cm)</label>
+              <input id="tdee-height" type="number" min="120" max="220" value="170" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+            </div>
+            <div>
+              <label for="tdee-weight" class="block text-[11px] text-slate-500 mb-1">體重 (kg)</label>
+              <input id="tdee-weight" type="number" min="30" max="200" value="65" class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs" />
+            </div>
+          </div>
+          <div class="mb-3">
+            <label for="tdee-activity" class="block text-[11px] text-slate-500 mb-1">活動量</label>
+            <select id="tdee-activity" class="w-full px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs">
+              <option value="1.2">久坐（辦公室、很少運動）</option>
+              <option value="1.375" selected>輕度活動（每週運動 1–3 天）</option>
+              <option value="1.55">中度活動（每週運動 3–5 天）</option>
+              <option value="1.725">高度活動（每週運動 6–7 天）</option>
+            </select>
+          </div>
+          <div class="flex items-center justify-between gap-2 bg-slate-50 rounded-xl p-3">
+            <div class="text-xs text-slate-600">
+              估算維持熱量：<strong id="tdee-preview" class="text-slate-900">2,163 kcal</strong>
+            </div>
+            <button id="apply-tdee-btn" type="button" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition">帶入目標</button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Clear Confirmation Modal -->
+  <div id="clear-modal" class="hidden fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl border border-slate-100">
+      <h2 class="text-base font-bold text-slate-900 mb-1.5">清空今日飲食紀錄？</h2>
+      <p class="text-xs text-slate-500 mb-4">這會移除今天已加入的所有餐點紀錄（不會刪除「我的常用」食物庫與 API Key）。</p>
+      <div class="flex justify-end gap-2">
+        <button id="cancel-clear-btn" type="button" class="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50">取消</button>
+        <button id="confirm-clear-btn" type="button" class="px-4 py-2 rounded-xl bg-rose-600 text-white text-xs font-semibold hover:bg-rose-700">確定清空</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="pointer-events-none fixed bottom-5 left-1/2 -translate-x-1/2 z-50 opacity-0 translate-y-2 transition-all duration-200">
+    <div id="toast-text" class="px-4 py-2 rounded-full bg-slate-900 text-white text-xs font-medium shadow-lg"></div>
+  </div>
+
+  <script>
+    const BASE_FOODS = [
+      { id: 'f1', name: '三寶飯', unit: '1份 (620g)', kcal: 950, p: 30, c: 95, f: 50, cat: '便當外食', tip: '建議避開燒鴨皮與雞皮、少淋滷汁' },
+      { id: 'f2', name: '控肉飯', unit: '1份 (660g)', kcal: 935, p: 49.5, c: 82.5, f: 45, cat: '便當外食', tip: '肥肉油脂高，選瘦肉部位可大幅減熱量' },
+      { id: 'f3', name: '炸排骨便當', unit: '1份 (680g)', kcal: 915, p: 40.5, c: 92.5, f: 42.5, cat: '便當外食', tip: '油炸裹粉吸油高，去炸皮更無負擔' },
+      { id: 'f4', name: '炸雞腿飯', unit: '1份 (680g)', kcal: 870, p: 44, c: 95, f: 35, cat: '便當外食', tip: '改選滷雞腿便當可省約 77 大卡' },
+      { id: 'f5', name: '滷雞腿便當', unit: '1份 (680g)', kcal: 793, p: 46.3, c: 97.5, f: 28.3, cat: '便當外食', tip: '食藥署分析便當基準，飯減半可再減醣' },
+      { id: 'f6', name: '紅燒排骨便當', unit: '1份 (420g)', kcal: 790, p: 26.5, c: 97.5, f: 32.5, cat: '便當外食', tip: '配菜多夾深綠色燙青菜' },
+      { id: 'f7', name: '蔥燒牛肉飯', unit: '1份 (550g)', kcal: 670, p: 27, c: 72.5, f: 30, cat: '便當外食', tip: '醬汁含鈉與油脂較高，避免全拌飯' },
+      { id: 'f8', name: '肉絲蛋炒飯', unit: '1份 (410g)', kcal: 660, p: 25, c: 77.5, f: 27.5, cat: '便當外食', tip: '熱量主要來自炒飯用油與白飯' },
+      { id: 'f9', name: '燒烤鮭魚飯', unit: '1份 (550g)', kcal: 590, p: 23.5, c: 72.5, f: 22.5, cat: '便當外食', tip: '便當類別中熱量與油脂相對友善的選擇' },
+      { id: 'f10', name: '滷肉飯', unit: '1碗 (288g)', kcal: 648, p: null, c: null, f: 30, cat: '便當外食', tip: '約含 1.5 碗飯與肥肉滷汁，可請店家少淋汁' },
+      { id: 'f11', name: '雞肉飯', unit: '1碗 (273g)', kcal: 549, p: null, c: null, f: 20, cat: '便當外食', tip: '少吃雞皮、少淋雞油可減飽和脂肪' },
+      { id: 'f12', name: '傳統飯糰', unit: '1個 (291g)', kcal: 519, p: null, c: null, f: null, cat: '便當外食', tip: '碳水約等於 1 碗飯，建議搭無糖豆漿補蛋白' },
+      { id: 'f13', name: '肉粽', unit: '1個 (240g)', kcal: 511, p: null, c: null, f: null, cat: '便當外食', tip: '糯米升糖較快，建議搭配燙青菜' },
+
+      { id: 'f14', name: '白飯', unit: '1碗 (200g)', kcal: 358, p: 6.2, c: 82, f: 0.6, cat: '原型食材', tip: '食藥署標準熟白飯（半碗 100g 約 179 kcal）' },
+      { id: 'f15', name: '雞胸肉', unit: '100g', kcal: 160, p: 24, c: 0, f: 3, cat: '原型食材', tip: '低脂高蛋白首選（去皮）' },
+      { id: 'f16', name: '蒸／烤地瓜', unit: '110g (1小條)', kcal: 140, p: 1.5, c: 32, f: 0.2, cat: '原型食材', tip: '富含膳食纖維的優質澱粉' },
+      { id: 'f17', name: '燕麥片', unit: '40g', kcal: 140, p: 5, c: 26, f: 2.5, cat: '原型食材', tip: '無糖純燕麥較不易使血糖波動' },
+      { id: 'f18', name: '雞蛋', unit: '1顆 (55g)', kcal: 75, p: 7, c: 0, f: 5, cat: '原型食材', tip: '食物代換表標準：蛋白 7g、脂肪 5g' },
+      { id: 'f19', name: '傳統豆腐', unit: '80g', kcal: 75, p: 7, c: 1, f: 5, cat: '原型食材', tip: '植物性優質蛋白' },
+      { id: 'f20', name: '鮭魚（熟重）', unit: '30g', kcal: 75, p: 7, c: 0, f: 5, cat: '原型食材', tip: '食物代換表一份魚肉，含豐富 Omega-3' },
+
+      { id: 'f21', name: '大杯全糖珍珠奶茶', unit: '700ml', kcal: 710, p: null, c: 100, f: 25, cat: '手搖飲品', tip: '奶精＋珍珠＋全糖約等於一個便當' },
+      { id: 'f22', name: '大杯無糖珍珠奶茶', unit: '700ml', kcal: 510, p: null, c: 45, f: 25, cat: '手搖飲品', tip: '無糖仍有奶精與珍珠熱量，換鮮奶＋寒天更佳' },
+      { id: 'f23', name: '無糖豆漿', unit: '190ml (1份)', kcal: 55, p: 7, c: 2, f: 2, cat: '手搖飲品', tip: '食藥署食物代換表基準，早餐穩糖補蛋白' },
+      { id: 'f24', name: '無糖純茶（綠茶／紅茶）', unit: '500ml', kcal: 0, p: 0, c: 0, f: 0, cat: '手搖飲品', tip: '零熱量解渴首選' },
+
+      { id: 'f28', name: '蛋餅', unit: '1份', kcal: 300, p: null, c: null, f: null, cat: '便當外食', tip: '視加油量與配料約 250–350 kcal' },
+      { id: 'f29', name: '水餃（10顆）', unit: '10顆', kcal: 500, p: null, c: null, f: null, cat: '便當外食', tip: '單顆約 45–55 kcal' },
+      { id: 'f30', name: '鍋貼（10顆）', unit: '10顆', kcal: 600, p: null, c: null, f: null, cat: '便當外食', tip: '含油量較高，單顆約 50–70 kcal' },
+      { id: 'f31', name: '小籠包（6顆）', unit: '6顆', kcal: 330, p: null, c: null, f: null, cat: '便當外食', tip: '單顆約 50–60 kcal，湯汁含油脂' },
+      { id: 'f32', name: '燒餅', unit: '1個 (80g)', kcal: 260, p: null, c: null, f: null, cat: '便當外食', tip: '酥皮製作油脂含量較高' },
+      { id: 'f33', name: '吐司', unit: '1片 (60g)', kcal: 140, p: null, c: null, f: null, cat: '原型食材', tip: '建議選全麥吐司增加膳食纖維' },
+      { id: 'f34', name: '玉米', unit: '1根 (130g)', kcal: 105, p: null, c: null, f: null, cat: '原型食材', tip: '原型全穀雜糧來源' },
+      { id: 'f25', name: '香蕉', unit: '100g (約1根)', kcal: 91, p: 1.5, c: 22, f: 0.2, cat: '水果類', tip: '運動前後快速補充能量' },
+      { id: 'f26', name: '蘋果', unit: '1顆', kcal: 60, p: 0.3, c: 15, f: 0.2, cat: '水果類', tip: '保留果皮膳食纖維更多' },
+      { id: 'f27', name: '芭樂', unit: '100g', kcal: 38, p: 0.7, c: 9, f: 0.1, cat: '水果類', tip: '低卡高維生素 C 飽足感強' },
+    ];
+
+    const STORAGE_KEY_LOG = 'cal_app_log_v1';
+    const STORAGE_KEY_GOAL = 'cal_app_goal_v1';
+    const STORAGE_KEY_CUSTOM = 'cal_app_custom_foods_v1';
+    const STORAGE_KEY_API = 'cal_app_gemini_key_v1';
+    const STORAGE_KEY_AUTO_ADD = 'cal_app_auto_add_v1';
+
+    function getTodayStr() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function getDefaultMealByTime() {
+      const h = new Date().getHours();
+      if (h >= 5 && h < 10) return '早餐';
+      if (h >= 10 && h < 14) return '午餐';
+      if (h >= 17 && h < 22) return '晚餐';
+      return '點心';
+    }
+
+    function safeLoad(key, fallback) {
+      try {
+        const raw = localStorage.getItem(key);
+        return raw ? JSON.parse(raw) : fallback;
+      } catch (e) {
+        return fallback;
+      }
+    }
+
+    function safeSave(key, value) {
+      try {
+        localStorage.setItem(key, JSON.stringify(value));
+      } catch (e) {
+        // Ignore storage errors
+      }
+    }
+
+    let state = {
+      goal: safeLoad(STORAGE_KEY_GOAL, 1800),
+      logs: [],
+      customFoods: safeLoad(STORAGE_KEY_CUSTOM, []),
+      apiKey: safeLoad(STORAGE_KEY_API, ''),
+      autoAdd: safeLoad(STORAGE_KEY_AUTO_ADD, false),
+      webGrounding: true,
+      activeTab: 'photo',
+      activeCategory: '全部',
+      searchQuery: '',
+      onlineFoods: null,
+      photoBase64: null,
+      photoMime: 'image/jpeg',
+      photoResults: [],
+      photoSources: [],
+    };
+
+    (function initLogsForToday() {
+      const saved = safeLoad(STORAGE_KEY_LOG, { date: getTodayStr(), items: [] });
+      if (saved && saved.date === getTodayStr() && Array.isArray(saved.items)) {
+        state.logs = saved.items;
+      } else {
+        state.logs = [];
+        safeSave(STORAGE_KEY_LOG, { date: getTodayStr(), items: [] });
+      }
+    })();
+
+    let mealChart = null;
+    let toastTimer = null;
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      const text = document.getElementById('toast-text');
+      text.textContent = msg;
+      toast.classList.remove('opacity-0', 'translate-y-2');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toast.classList.add('opacity-0', 'translate-y-2');
+      }, 2200);
+    }
+
+    function formatNum(n) {
+      return Math.round(n * 10) / 10;
+    }
+
+    function persistLogs() {
+      safeSave(STORAGE_KEY_LOG, { date: getTodayStr(), items: state.logs });
+    }
+
+    function renderApiKeyStatus() {
+      const dot = document.getElementById('api-status-dot');
+      const text = document.getElementById('api-status-text');
+      if (state.apiKey && state.apiKey.trim().length > 10) {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        text.textContent = '已就緒，點上方按鈕即可一鍵掃描';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        text.textContent = '尚未設定 Gemini API Key（僅存於本機）';
+      }
+    }
+
+    function setScanStatus(type, badgeText, descText) {
+      const badge = document.getElementById('scan-status-badge');
+      const desc = document.getElementById('scan-status-desc');
+      if (type === 'loading') {
+        badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-amber-50 text-amber-700';
+      } else if (type === 'error') {
+        badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-rose-50 text-rose-700';
+      } else {
+        badge.className = 'inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700';
+      }
+      badge.textContent = badgeText;
+      desc.textContent = descText;
+    }
+
+    function renderDashboard() {
+      const totals = state.logs.reduce(
+        (acc, item) => {
+          acc.kcal += item.kcal * item.qty;
+          acc.p += (Number(item.p) || 0) * item.qty;
+          acc.c += (Number(item.c) || 0) * item.qty;
+          acc.f += (Number(item.f) || 0) * item.qty;
+          return acc;
+        },
+        { kcal: 0, p: 0, c: 0, f: 0 }
+      );
+
+      const totalKcal = Math.round(totals.kcal);
+      const goal = Math.max(1, state.goal || 1800);
+      const diff = goal - totalKcal;
+      const pct = Math.min(100, Math.round((totalKcal / goal) * 100));
+
+      document.getElementById('total-kcal').textContent = totalKcal.toLocaleString();
+      document.getElementById('goal-badge').textContent = `目標 ${goal.toLocaleString()} kcal`;
+      document.getElementById('total-protein').textContent = formatNum(totals.p);
+      document.getElementById('total-carbs').textContent = formatNum(totals.c);
+      document.getElementById('total-fat').textContent = formatNum(totals.f);
+      document.getElementById('log-count-badge').textContent = String(state.logs.length);
+
+      const remEl = document.getElementById('remaining-kcal');
+      const barEl = document.getElementById('kcal-progress-bar');
+
+      if (diff >= 0) {
+        remEl.textContent = `還可攝取 ${diff.toLocaleString()} kcal`;
+        remEl.className = 'ml-auto text-sm font-semibold text-emerald-600';
+        barEl.className = 'h-full bg-emerald-500 rounded-full transition-all duration-300';
+      } else {
+        remEl.textContent = `超出目標 ${Math.abs(diff).toLocaleString()} kcal`;
+        remEl.className = 'ml-auto text-sm font-semibold text-rose-600';
+        barEl.className = 'h-full bg-rose-500 rounded-full transition-all duration-300';
+      }
+      barEl.style.width = `${pct}%`;
+
+      updateChart();
+    }
+
+    function updateChart() {
+      const meals = ['早餐', '午餐', '晚餐', '點心'];
+      const mealTotals = meals.map((m) =>
+        Math.round(
+          state.logs
+            .filter((item) => item.meal === m)
+            .reduce((sum, item) => sum + item.kcal * item.qty, 0)
+        )
+      );
+
+      const ctx = document.getElementById('meal-chart').getContext('2d');
+      if (mealChart) {
+        mealChart.data.datasets[0].data = mealTotals;
+        mealChart.update();
+        return;
+      }
+
+      mealChart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: meals,
+          datasets: [
+            {
+              label: '熱量 (kcal)',
+              data: mealTotals,
+              backgroundColor: ['#34d399', '#10b981', '#059669', '#fbbf24'],
+              borderRadius: 8,
+              barThickness: 28,
+            },
+          ],
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              callbacks: {
+                label: (context) => `${context.parsed.y} kcal`,
+              },
+            },
+          },
+          scales: {
+            y: {
+              beginAtZero: true,
+              suggestedMax: 600,
+              grid: { color: '#f1f5f9' },
+              ticks: { color: '#94a3b8', font: { size: 11 } },
+            },
+            x: {
+              grid: { display: false },
+              ticks: { color: '#475569', font: { size: 12, weight: '500' } },
+            },
+          },
+        },
+      });
+    }
+
+    function getFilteredFoods() {
+      if (Array.isArray(state.onlineFoods)) {
+        return state.onlineFoods;
+      }
+      const allFoods = [...state.customFoods, ...BASE_FOODS];
+      const q = state.searchQuery.trim().toLowerCase();
+      return allFoods.filter((f) => {
+        const matchCat =
+          state.activeCategory === '全部' ||
+          (state.activeCategory === '我的常用' ? f.isCustom : f.cat === state.activeCategory);
+        const matchQuery = !q || f.name.toLowerCase().includes(q) || (f.tip && f.tip.toLowerCase().includes(q));
+        return matchCat && matchQuery;
+      });
+    }
+
+    function formatMacroTag(label, val) {
+      return val === null || val === undefined ? `${label} —` : `${label} ${val}g`;
+    }
+
+    function renderFoodList() {
+      const container = document.getElementById('food-list');
+      const items = getFilteredFoods();
+
+      if (items.length === 0) {
+        container.innerHTML = `
+          <div class="col-span-full py-10 text-center text-slate-400 text-sm">
+            找不到符合的食物，試試切換分類或使用「自訂輸入」新增。
+          </div>`;
+        return;
+      }
+
+      container.innerHTML = items
+        .map(
+          (f) => `
+        <div class="rounded-xl border border-slate-200/80 bg-white p-3.5 hover:border-emerald-300 transition flex flex-col justify-between gap-2.5">
+          <div class="flex items-start justify-between gap-2">
+            <div>
+              <div class="flex items-center gap-1.5">
+                <span class="font-semibold text-sm text-slate-900">${escapeHtml(f.name)}</span>
+                ${f.isCustom ? '<span class="px-1.5 py-0.5 text-[10px] font-medium bg-emerald-50 text-emerald-700 rounded">常用</span>' : ''}
+              </div>
+              <div class="text-xs text-slate-400 mt-0.5">${escapeHtml(f.unit)}</div>
+            </div>
+            <div class="text-right shrink-0">
+              <span class="text-base font-bold text-slate-900">${f.kcal}</span>
+              <span class="text-[11px] text-slate-500">kcal</span>
+            </div>
+          </div>
+          <div class="flex flex-wrap gap-1.5 text-[11px] text-slate-500">
+            <span class="px-2 py-0.5 rounded bg-slate-100">${formatMacroTag('蛋白', f.p)}</span>
+            <span class="px-2 py-0.5 rounded bg-slate-100">${formatMacroTag('碳水', f.c)}</span>
+            <span class="px-2 py-0.5 rounded bg-slate-100">${formatMacroTag('脂肪', f.f)}</span>
+          </div>
+          ${f.tip ? `<p class="text-[11px] text-slate-500 bg-slate-50 rounded-lg px-2.5 py-1.5 leading-relaxed">${escapeHtml(f.tip)}</p>` : ''}
+          <div class="flex items-center justify-between gap-2 pt-1">
+            <select data-qty-for="${escapeHtml(f.id)}" class="px-2 py-1.5 rounded-lg border border-slate-200 bg-slate-50 text-xs font-medium text-slate-700">
+              <option value="0.5">0.5 份</option>
+              <option value="1" selected>1 份</option>
+              <option value="1.5">1.5 份</option>
+              <option value="2">2 份</option>
+            </select>
+            <button type="button" data-add-food="${escapeHtml(f.id)}" class="px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 active:scale-[0.97] transition">
+              + 加入
+            </button>
+          </div>
+        </div>`
+        )
+        .join('');
+    }
+
+    function renderLogs() {
+      const container = document.getElementById('log-container');
+      if (state.logs.length === 0) {
+        container.innerHTML = `
+          <div class="py-12 text-center">
+            <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
+              <i data-lucide="utensils" class="w-5 h-5"></i>
+            </div>
+            <p class="text-sm font-medium text-slate-600 mb-1">今天還沒有任何飲食紀錄</p>
+            <p class="text-xs text-slate-400">點「一鍵掃描」拍下餐點即可自動計算並加入</p>
+          </div>`;
+        lucide.createIcons();
+        return;
+      }
+
+      const meals = ['早餐', '午餐', '晚餐', '點心'];
+      container.innerHTML = meals
+        .map((meal) => {
+          const items = state.logs.filter((l) => l.meal === meal);
+          if (items.length === 0) return '';
+          const mealKcal = Math.round(items.reduce((s, i) => s + i.kcal * i.qty, 0));
+          return `
+            <div class="rounded-xl border border-slate-200/80 overflow-hidden">
+              <div class="flex items-center justify-between px-4 py-2.5 bg-slate-50 border-b border-slate-100">
+                <span class="text-xs font-bold text-slate-700">${meal}</span>
+                <span class="text-xs font-semibold text-emerald-700">${mealKcal.toLocaleString()} kcal</span>
+              </div>
+              <div class="divide-y divide-slate-100 bg-white">
+                ${items
+                  .map(
+                    (item) => `
+                  <div class="flex items-center justify-between gap-3 px-4 py-3">
+                    <div class="min-w-0">
+                      <div class="text-sm font-medium text-slate-900 truncate">${escapeHtml(item.name)}</div>
+                      <div class="text-xs text-slate-400">${item.qty} 份${item.unit ? ` · ${escapeHtml(item.unit)}` : ''}</div>
+                    </div>
+                    <div class="flex items-center gap-3 shrink-0">
+                      <span class="text-sm font-bold text-slate-800">${Math.round(item.kcal * item.qty)} kcal</span>
+                      <button type="button" data-remove-log="${escapeHtml(item.logId)}" class="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition" title="刪除">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                      </button>
+                    </div>
+                  </div>`
+                  )
+                  .join('')}
+              </div>
+            </div>`;
+        })
+        .join('');
+
+      lucide.createIcons();
+    }
+
+    async function lookupOpenFoodFacts(query, limit = 5) {
+      try {
+        const url = `https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(query)}&search_simple=1&action=process&json=1&page_size=${limit}`;
+        const res = await fetch(url);
+        if (!res.ok) return [];
+        const data = await res.json();
+        const prods = Array.isArray(data.products) ? data.products : [];
+        const out = [];
+        prods.forEach((pr, i) => {
+          const nut = pr.nutriments || {};
+          const kcal = nut['energy-kcal_serving'] ?? nut['energy-kcal_100g'];
+          const isServing = nut['energy-kcal_serving'] !== undefined;
+          if (pr.product_name && kcal !== undefined && !isNaN(Number(kcal))) {
+            out.push({
+              id: `off_${Date.now()}_${i}`,
+              name: pr.product_name,
+              unit: isServing ? (pr.serving_size || '1份') : '100g',
+              kcal: Math.round(Number(kcal)),
+              p: isServing
+                ? (nut.proteins_serving !== undefined ? formatNum(Number(nut.proteins_serving)) : null)
+                : (nut.proteins_100g !== undefined ? formatNum(Number(nut.proteins_100g)) : null),
+              c: isServing
+                ? (nut.carbohydrates_serving !== undefined ? formatNum(Number(nut.carbohydrates_serving)) : null)
+                : (nut.carbohydrates_100g !== undefined ? formatNum(Number(nut.carbohydrates_100g)) : null),
+              f: isServing
+                ? (nut.fat_serving !== undefined ? formatNum(Number(nut.fat_serving)) : null)
+                : (nut.fat_100g !== undefined ? formatNum(Number(nut.fat_100g)) : null),
+              cat: '網路查詢',
+              sourceLabel: 'Open Food Facts',
+              tip: '來源：Open Food Facts 全球食品資料庫',
+            });
+          }
+        });
+        return out;
+      } catch (e) {
+        return [];
+      }
+    }
+
+    async function lookupUsdaFoodData(query, limit = 5) {
+      try {
+        const url = `https://api.nal.usda.gov/fdc/v1/foods/search?api_key=DEMO_KEY&query=${encodeURIComponent(query)}&pageSize=${limit}`;
+        const res = await fetch(url);
+        if (!res.ok) return [];
+        const data = await res.json();
+        const foods = Array.isArray(data.foods) ? data.foods : [];
+        const out = [];
+        foods.forEach((fd, i) => {
+          const nuts = Array.isArray(fd.foodNutrients) ? fd.foodNutrients : [];
+          const findNut = (id) => {
+            const found = nuts.find((n) => n.nutrientId === id);
+            return found && found.value !== undefined ? Number(found.value) : null;
+          };
+          const kcal = findNut(1008);
+          if (fd.description && kcal !== null && !isNaN(kcal)) {
+            const p = findNut(1003);
+            const f = findNut(1004);
+            const c = findNut(1005);
+            out.push({
+              id: `usda_${Date.now()}_${i}`,
+              name: fd.description,
+              unit: fd.servingSize ? `${fd.servingSize}${fd.servingSizeUnit || 'g'}` : '100g',
+              kcal: Math.round(kcal),
+              p: p !== null ? formatNum(p) : null,
+              c: c !== null ? formatNum(c) : null,
+              f: f !== null ? formatNum(f) : null,
+              cat: '網路查詢',
+              sourceLabel: 'USDA 農業部',
+              tip: '來源：USDA FoodData Central 權威資料庫',
+            });
+          }
+        });
+        return out;
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function renderPhotoResults() {
+      const wrap = document.getElementById('photo-results-wrap');
+      const list = document.getElementById('photo-results-list');
+      if (!state.photoResults.length) {
+        wrap.classList.add('hidden');
+        return;
+      }
+      wrap.classList.remove('hidden');
+      const total = Math.round(
+        state.photoResults.filter((r) => r.checked).reduce((s, r) => s + (Number(r.kcal) || 0), 0)
+      );
+      document.getElementById('photo-summary-note').textContent = `${total.toLocaleString()} kcal`;
+
+      const gBox = document.getElementById('photo-grounding-box');
+      const gLinks = document.getElementById('photo-grounding-links');
+      if (state.photoSources && state.photoSources.length > 0) {
+        gBox.classList.remove('hidden');
+        gLinks.innerHTML = state.photoSources
+          .map((s) => `<a href="${escapeHtml(s.uri)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-slate-200 text-emerald-700 hover:underline">${escapeHtml(s.title)}</a>`)
+          .join('');
+      } else {
+        gBox.classList.add('hidden');
+        gLinks.innerHTML = '';
+      }
+
+      list.innerHTML = state.photoResults
+        .map(
+          (item, idx) => `
+        <div class="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2.5">
+          <div class="flex items-center gap-2.5">
+            <input type="checkbox" data-photo-check="${idx}" ${item.checked ? 'checked' : ''} class="w-4 h-4 rounded border-slate-300 text-emerald-600 focus:ring-emerald-500" />
+            <input type="text" data-photo-field="name" data-idx="${idx}" value="${escapeHtml(item.name)}" class="flex-1 px-2.5 py-1.5 rounded-lg border border-slate-200 text-sm font-semibold text-slate-900" />
+            <span class="text-xs text-slate-400 shrink-0">${escapeHtml(item.unit || '1份')}</span>
+          </div>
+          <div class="grid grid-cols-4 gap-2">
+            <div>
+              <label class="block text-[10px] text-slate-500 mb-0.5">熱量 (kcal)</label>
+              <input type="number" min="0" data-photo-field="kcal" data-idx="${idx}" value="${Number(item.kcal) || 0}" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs font-bold text-slate-800" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-500 mb-0.5">蛋白 (g)</label>
+              <input type="number" min="0" step="0.1" data-photo-field="p" data-idx="${idx}" value="${Number(item.p) || 0}" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-700" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-500 mb-0.5">碳水 (g)</label>
+              <input type="number" min="0" step="0.1" data-photo-field="c" data-idx="${idx}" value="${Number(item.c) || 0}" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-700" />
+            </div>
+            <div>
+              <label class="block text-[10px] text-slate-500 mb-0.5">脂肪 (g)</label>
+              <input type="number" min="0" step="0.1" data-photo-field="f" data-idx="${idx}" value="${Number(item.f) || 0}" class="w-full px-2 py-1.5 rounded-lg border border-slate-200 text-xs text-slate-700" />
+            </div>
+          </div>
+          ${item.note ? `<p class="text-[11px] text-slate-500">${escapeHtml(item.note)}</p>` : ''}
+          ${item.dbMatch ? `
+          <div class="flex items-center justify-between gap-2 rounded-lg bg-slate-50 border border-slate-200/80 px-2.5 py-1.5 text-[11px]">
+            <span class="text-slate-600 truncate">${escapeHtml(item.dbMatch.sourceLabel)}：${escapeHtml(item.dbMatch.name)}（${item.dbMatch.kcal} kcal / ${escapeHtml(item.dbMatch.unit)}）</span>
+            <button type="button" data-apply-db-match="${idx}" class="shrink-0 font-semibold text-emerald-700 hover:underline">套用</button>
+          </div>` : ''}
+        </div>`
+        )
+        .join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function addFoodToLog(food, qty, meal) {
+      const entry = {
+        logId: 'log_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7),
+        name: food.name,
+        unit: food.unit || '1份',
+        kcal: Number(food.kcal) || 0,
+        p: Number(food.p) || 0,
+        c: Number(food.c) || 0,
+        f: Number(food.f) || 0,
+        qty: Number(qty) || 1,
+        meal: meal || getDefaultMealByTime(),
+      };
+      state.logs.push(entry);
+      persistLogs();
+      renderDashboard();
+      renderLogs();
+    }
+
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      document.querySelectorAll('.tab-btn').forEach((btn) => {
+        const isActive = btn.dataset.tab === tabName;
+        btn.className = isActive
+          ? 'tab-btn shrink-0 px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-semibold rounded-t-xl border-b-2 border-emerald-600 text-emerald-700 bg-white transition inline-flex items-center gap-1.5'
+          : 'tab-btn shrink-0 px-3.5 sm:px-4 py-2.5 text-xs sm:text-sm font-medium rounded-t-xl border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition inline-flex items-center gap-1.5';
+      });
+      document.getElementById('panel-photo').classList.toggle('hidden', tabName !== 'photo');
+      document.getElementById('panel-log').classList.toggle('hidden', tabName !== 'log');
+      document.getElementById('panel-database').classList.toggle('hidden', tabName !== 'database');
+      document.getElementById('panel-custom').classList.toggle('hidden', tabName !== 'custom');
+    }
+
+    function updateTdeePreview() {
+      const gender = document.getElementById('tdee-gender').value;
+      const age = Number(document.getElementById('tdee-age').value) || 30;
+      const height = Number(document.getElementById('tdee-height').value) || 170;
+      const weight = Number(document.getElementById('tdee-weight').value) || 65;
+      const activity = Number(document.getElementById('tdee-activity').value) || 1.375;
+
+      const bmr = 10 * weight + 6.25 * height - 5 * age + (gender === 'male' ? 5 : -161);
+      const tdee = Math.round(bmr * activity);
+      document.getElementById('tdee-preview').textContent = `${tdee.toLocaleString()} kcal`;
+      return tdee;
+    }
+
+    function compressImageToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (ev) => {
+          const img = new Image();
+          img.onload = () => {
+            const maxDim = 1024;
+            let w = img.width;
+            let h = img.height;
+            if (w > maxDim || h > maxDim) {
+              if (w >= h) {
+                h = Math.round((h * maxDim) / w);
+                w = maxDim;
+              } else {
+                w = Math.round((w * maxDim) / h);
+                h = maxDim;
+              }
+            }
+            const canvas = document.createElement('canvas');
+            canvas.width = w;
+            canvas.height = h;
+            const ctx = canvas.getContext('2d');
+            ctx.drawImage(img, 0, 0, w, h);
+            const dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+            resolve({
+              dataUrl,
+              base64: dataUrl.split(',')[1],
+              mimeType: 'image/jpeg',
+            });
+          };
+          img.onerror = () => reject(new Error('圖片讀取失敗'));
+          img.src = ev.target.result;
+        };
+        reader.onerror = () => reject(new Error('檔案讀取失敗'));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function analyzeFoodPhoto() {
+      const errBox = document.getElementById('photo-error-box');
+      const errMsg = document.getElementById('photo-error-msg');
+      errBox.classList.add('hidden');
+
+      if (!state.photoBase64) {
+        showToast('請先拍攝或選擇餐點照片');
+        return;
+      }
+
+      if (!state.apiKey || state.apiKey.trim().length < 10) {
+        setScanStatus('error', '尚未設定金鑰', '請先點擊上方「設定 Key」填入 Gemini API Key，系統即可自動解析。');
+        errMsg.textContent = '尚未設定 Gemini API Key，請先點擊上方「設定 Key」填入後再解析。';
+        errBox.classList.remove('hidden');
+        return;
+      }
+
+      const btn = document.getElementById('analyze-photo-btn');
+      btn.disabled = true;
+      setScanStatus('loading', 'AI 掃描解析中...', '正在辨識照片中的食物份量、熱量與三大營養素');
+
+      const rawKey = state.apiKey.trim();
+      const useSearch = Boolean(state.webGrounding);
+      const prompt = `請辨識這張照片中的所有食物、飲品或包裝食品。若照片中看得到包裝營養標示或品名，請優先直接讀取該包裝上的熱量與三大營養素數字；若無包裝標示，請${useSearch ? '透過網路搜尋台灣衛福部食品營養成分資料庫或官方營養標示確認每份熱量後，' : '以台灣常見餐點份量估算，'}只回傳一個純 JSON 陣列（不要加上多餘說明）。每個物件欄位格式如下：
+[{"name":"食物名稱","enName":"英文名稱(方便比對國際資料庫)","unit":"估算份量(例如1顆、1碗、1份)","kcal":數字,"p":蛋白質克數數字,"c":碳水克數數字,"f":脂肪克數數字,"note":"簡短估算或標示讀取依據"}]`;
+
+      function buildPayload(withSearch) {
+        const body = {
+          contents: [
+            {
+              parts: [
+                { text: prompt },
+                {
+                  inline_data: {
+                    mime_type: state.photoMime,
+                    data: state.photoBase64,
+                  },
+                },
+              ],
+            },
+          ],
+          generationConfig: {
+            temperature: 0.2,
+          },
+        };
+        if (withSearch) {
+          body.tools = [{ google_search: {} }];
+        } else {
+          body.generationConfig.responseMimeType = 'application/json';
+        }
+        return JSON.stringify(body);
+      }
+
+      async function callGeminiModel(modelName, withSearch) {
+        const cleanName = modelName.replace(/^models\//, '');
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${cleanName}:generateContent`;
+        return fetch(url, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-goog-api-key': rawKey,
+          },
+          body: buildPayload(withSearch),
+        });
+      }
+
+      async function fetchAvailableFlashModels() {
+        try {
+          const listRes = await fetch('https://generativelanguage.googleapis.com/v1beta/models', {
+            headers: { 'x-goog-api-key': rawKey },
+          });
+          if (!listRes.ok) return [];
+          const listData = await listRes.json();
+          const models = Array.isArray(listData.models) ? listData.models : [];
+          return models
+            .filter((m) => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+            .map((m) => m.name.replace(/^models\//, ''))
+            .filter((n) => n.includes('gemini') && n.includes('flash') && !n.includes('omni') && !n.includes('tts'));
+        } catch (e) {
+          return [];
+        }
+      }
+
+      try {
+        const candidates = ['gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash'];
+        let res = null;
+        let lastErr = '';
+
+        for (const m of candidates) {
+          res = await callGeminiModel(m, useSearch);
+          if (res.ok) break;
+          // Free tier often restricts google_search or hits 429/400 on grounding; retry same model without search
+          if (useSearch && (res.status === 400 || res.status === 429)) {
+            res = await callGeminiModel(m, false);
+            if (res.ok) break;
+          }
+          if (![404, 429, 503].includes(res.status)) break;
+        }
+
+        if (!res || [404, 429, 503].includes(res.status)) {
+          const dynamicModels = await fetchAvailableFlashModels();
+          for (const m of dynamicModels) {
+            if (candidates.includes(m)) continue;
+            res = await callGeminiModel(m, false);
+            if (res.ok) break;
+            if (![404, 429, 503].includes(res.status)) break;
+          }
+        }
+
+        if (!res || !res.ok) {
+          try {
+            const errJson = await res.json();
+            lastErr = errJson?.error?.message || `API 回應錯誤 (${res?.status || '網路異常'})`;
+          } catch (e) {
+            lastErr = `API 回應錯誤 (${res?.status || '網路異常'})`;
+          }
+          throw new Error(lastErr);
+        }
+
+        const data = await res.json();
+        const parts = data?.candidates?.[0]?.content?.parts || [];
+        const text = parts.map((pt) => pt.text || '').join('\n').trim();
+        if (!text) throw new Error('未能取得辨識結果');
+
+        const chunks = data?.candidates?.[0]?.groundingMetadata?.groundingChunks || [];
+        state.photoSources = chunks
+          .filter((ch) => ch.web && ch.web.uri)
+          .slice(0, 4)
+          .map((ch) => ({ uri: ch.web.uri, title: ch.web.title || '網路來源' }));
+
+        const cleaned = text.replace(/```json|```/gi, '').trim();
+        const jsonMatch = cleaned.match(/\[[\s\S]*\]/);
+        const parsed = JSON.parse(jsonMatch ? jsonMatch[0] : cleaned);
+        if (!Array.isArray(parsed) || parsed.length === 0) {
+          throw new Error('照片中未辨識出明確食物');
+        }
+
+        state.photoResults = parsed.map((item) => ({
+          name: item.name || '未命名餐點',
+          enName: item.enName || '',
+          unit: item.unit || '1份',
+          kcal: Math.round(Number(item.kcal) || 0),
+          p: formatNum(Number(item.p) || 0),
+          c: formatNum(Number(item.c) || 0),
+          f: formatNum(Number(item.f) || 0),
+          note: item.note || '',
+          dbMatch: null,
+          checked: true,
+        }));
+
+        // Cross-check each recognized item against Open Food Facts & USDA in parallel (non-blocking)
+        await Promise.all(
+          state.photoResults.map(async (item) => {
+            const [offMatches, usdaMatches] = await Promise.all([
+              lookupOpenFoodFacts(item.name, 2),
+              lookupUsdaFoodData(item.enName || item.name, 2),
+            ]);
+            item.dbMatch = offMatches[0] || usdaMatches[0] || null;
+          })
+        );
+
+        const totalParsed = state.photoResults.reduce((s, r) => s + r.kcal, 0);
+        if (state.autoAdd) {
+          const meal = document.getElementById('photo-meal-select').value;
+          state.photoResults.forEach((item) => addFoodToLog(item, 1, meal));
+          setScanStatus('ok', `已完成並自動記入${meal}`, `共辨識 ${state.photoResults.length} 項，合計約 ${totalParsed.toLocaleString()} kcal`);
+          state.photoResults = [];
+          renderPhotoResults();
+          showToast(`掃描完成，已自動加入${meal} (${totalParsed} kcal)`);
+        } else {
+          setScanStatus('ok', `辨識完成（共 ${state.photoResults.length} 項）`, '確認或微調下方數值後，點擊「確認加入今日紀錄」');
+          renderPhotoResults();
+          showToast(`掃描完成，合計約 ${totalParsed} kcal`);
+        }
+      } catch (err) {
+        setScanStatus('error', '掃描失敗', '請檢查 API Key 或改用手動食物庫對照');
+        errMsg.textContent = `解析失敗：${err.message || '請檢查 API Key 或網路連線'}`;
+        errBox.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    // Event Listeners
+    document.querySelectorAll('.tab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => switchTab(btn.dataset.tab));
+    });
+
+    document.getElementById('food-search').addEventListener('input', (e) => {
+      state.searchQuery = e.target.value;
+      renderFoodList();
+    });
+
+    document.getElementById('category-pills').addEventListener('click', (e) => {
+      const pill = e.target.closest('.cat-pill');
+      if (!pill) return;
+      state.activeCategory = pill.dataset.cat;
+      document.querySelectorAll('.cat-pill').forEach((el) => {
+        const active = el.dataset.cat === state.activeCategory;
+        el.className = active
+          ? 'cat-pill shrink-0 px-3.5 py-1.5 rounded-full text-xs font-semibold bg-slate-900 text-white transition'
+          : 'cat-pill shrink-0 px-3.5 py-1.5 rounded-full text-xs font-medium bg-slate-100 text-slate-600 hover:bg-slate-200 transition';
+      });
+      renderFoodList();
+    });
+
+    async function searchOnlineFoodDatabase() {
+      const q = document.getElementById('food-search').value.trim();
+      if (!q) {
+        showToast('請先輸入要查詢的食物名稱');
+        return;
+      }
+      const statusEl = document.getElementById('online-search-status');
+      const msgEl = document.getElementById('online-search-msg');
+      statusEl.classList.remove('hidden');
+      msgEl.textContent = `正在從網路資料庫查詢「${q}」...`;
+
+      const results = [];
+      const [offItems, usdaItems] = await Promise.all([
+        lookupOpenFoodFacts(q, 6),
+        lookupUsdaFoodData(q, 6),
+      ]);
+      results.push(...offItems, ...usdaItems);
+
+      // Also query Gemini with Google Search if user has API key and needs Taiwan-specific matches
+      if (results.length < 3 && state.apiKey && state.apiKey.trim().length > 10) {
+        try {
+          const rawKey = state.apiKey.trim();
+          const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent', {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-goog-api-key': rawKey,
+            },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: `請查詢「${q}」在台灣衛福部食藥署食品營養成分資料庫或官方營養標示的熱量與三大營養素，並只回傳 JSON 陣列（最多 4 筆常見份量）：[{"name":"食物名稱","unit":"份量(例如100g或1份)","kcal":數字,"p":數字,"c":數字,"f":數字,"tip":"資料來源說明"}]` }] }],
+              generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
+            }),
+          });
+          if (res.ok) {
+            const data = await res.json();
+            const txt = (data?.candidates?.[0]?.content?.parts || []).map((p) => p.text || '').join('\n');
+            const m = txt.replace(/```json|```/gi, '').match(/\[[\s\S]*\]/);
+            if (m) {
+              const arr = JSON.parse(m[0]);
+              arr.forEach((it, i) => {
+                results.push({
+                  id: `online_ai_${Date.now()}_${i}`,
+                  name: it.name || q,
+                  unit: it.unit || '1份',
+                  kcal: Math.round(Number(it.kcal) || 0),
+                  p: formatNum(Number(it.p) || 0),
+                  c: formatNum(Number(it.c) || 0),
+                  f: formatNum(Number(it.f) || 0),
+                  cat: '網路查詢',
+                  tip: it.tip || 'AI 營養查詢',
+                });
+              });
+            }
+          }
+        } catch (e) {
+          // Ignore fallback error
+        }
+      }
+
+      if (results.length > 0) {
+        state.onlineFoods = results;
+        msgEl.textContent = `已從網路找到 ${results.length} 筆「${q}」營養資料`;
+        renderFoodList();
+      } else {
+        msgEl.textContent = `網路查無「${q}」的精確資料，可改用「自訂輸入」`;
+      }
+    }
+
+    document.getElementById('online-search-btn').addEventListener('click', searchOnlineFoodDatabase);
+    document.getElementById('clear-online-btn').addEventListener('click', () => {
+      state.onlineFoods = null;
+      document.getElementById('online-search-status').classList.add('hidden');
+      renderFoodList();
+    });
+    document.getElementById('web-grounding-toggle').addEventListener('change', (e) => {
+      state.webGrounding = e.target.checked;
+    });
+
+    document.getElementById('food-list').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-add-food]');
+      if (!btn) return;
+      const id = btn.dataset.addFood;
+      const allFoods = [...(state.onlineFoods || []), ...state.customFoods, ...BASE_FOODS];
+      const food = allFoods.find((f) => f.id === id);
+      if (!food) return;
+      const qtySelect = document.querySelector(`[data-qty-for="${id}"]`);
+      const qty = qtySelect ? Number(qtySelect.value) : 1;
+      const meal = document.getElementById('default-meal-select').value;
+      addFoodToLog(food, qty, meal);
+      showToast(`已將「${food.name}」加入${meal}`);
+    });
+
+    // One-tap scan events
+    const photoInput = document.getElementById('photo-input');
+    document.getElementById('one-tap-scan-btn').addEventListener('click', () => {
+      photoInput.click();
+    });
+    document.getElementById('reselect-photo-btn').addEventListener('click', () => {
+      photoInput.click();
+    });
+    document.getElementById('auto-add-toggle').addEventListener('change', (e) => {
+      state.autoAdd = e.target.checked;
+      safeSave(STORAGE_KEY_AUTO_ADD, state.autoAdd);
+    });
+
+    photoInput.addEventListener('change', async (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      try {
+        const { dataUrl, base64, mimeType } = await compressImageToBase64(file);
+        state.photoBase64 = base64;
+        state.photoMime = mimeType;
+        state.photoResults = [];
+        document.getElementById('photo-preview').src = dataUrl;
+        document.getElementById('photo-preview-wrap').classList.remove('hidden');
+        document.getElementById('photo-error-box').classList.add('hidden');
+        renderPhotoResults();
+        photoInput.value = '';
+        // Immediately auto-analyze after choosing/taking photo!
+        await analyzeFoodPhoto();
+      } catch (err) {
+        showToast('圖片處理失敗，請換一張試試');
+        photoInput.value = '';
+      }
+    });
+
+    document.getElementById('analyze-photo-btn').addEventListener('click', () => {
+      analyzeFoodPhoto();
+    });
+
+    document.getElementById('fallback-db-btn').addEventListener('click', () => {
+      switchTab('database');
+    });
+
+    document.getElementById('photo-results-list').addEventListener('click', (e) => {
+      const applyBtn = e.target.closest('[data-apply-db-match]');
+      if (!applyBtn) return;
+      const idx = Number(applyBtn.dataset.applyDbMatch);
+      const item = state.photoResults[idx];
+      if (!item || !item.dbMatch) return;
+      item.kcal = item.dbMatch.kcal;
+      item.unit = item.dbMatch.unit;
+      if (item.dbMatch.p !== null) item.p = item.dbMatch.p;
+      if (item.dbMatch.c !== null) item.c = item.dbMatch.c;
+      if (item.dbMatch.f !== null) item.f = item.dbMatch.f;
+      item.note = `已套用 ${item.dbMatch.sourceLabel} 資料庫數值`;
+      renderPhotoResults();
+      showToast(`已套用「${item.dbMatch.sourceLabel}」數據`);
+    });
+
+    document.getElementById('photo-results-list').addEventListener('change', (e) => {
+      const checkEl = e.target.closest('[data-photo-check]');
+      if (checkEl) {
+        const idx = Number(checkEl.dataset.photoCheck);
+        if (state.photoResults[idx]) {
+          state.photoResults[idx].checked = checkEl.checked;
+          const total = Math.round(
+            state.photoResults.filter((r) => r.checked).reduce((s, r) => s + (Number(r.kcal) || 0), 0)
+          );
+          document.getElementById('photo-summary-note').textContent = `${total.toLocaleString()} kcal`;
+        }
+        return;
+      }
+      const fieldEl = e.target.closest('[data-photo-field]');
+      if (fieldEl) {
+        const idx = Number(fieldEl.dataset.idx);
+        const field = fieldEl.dataset.photoField;
+        if (state.photoResults[idx]) {
+          state.photoResults[idx][field] = field === 'name' ? fieldEl.value : Number(fieldEl.value) || 0;
+          const total = Math.round(
+            state.photoResults.filter((r) => r.checked).reduce((s, r) => s + (Number(r.kcal) || 0), 0)
+          );
+          document.getElementById('photo-summary-note').textContent = `${total.toLocaleString()} kcal`;
+        }
+      }
+    });
+
+    document.getElementById('add-all-photo-btn').addEventListener('click', () => {
+      const meal = document.getElementById('photo-meal-select').value;
+      const selected = state.photoResults.filter((r) => r.checked);
+      if (selected.length === 0) {
+        showToast('請至少勾選一項餐點');
+        return;
+      }
+      selected.forEach((item) => addFoodToLog(item, 1, meal));
+      showToast(`已將 ${selected.length} 項餐點加入${meal}`);
+      state.photoResults = [];
+      renderPhotoResults();
+    });
+
+    document.getElementById('log-container').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-remove-log]');
+      if (!btn) return;
+      const logId = btn.dataset.removeLog;
+      state.logs = state.logs.filter((item) => item.logId !== logId);
+      persistLogs();
+      renderDashboard();
+      renderLogs();
+      showToast('已移除該筆紀錄');
+    });
+
+    document.getElementById('custom-food-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const name = document.getElementById('custom-name').value.trim();
+      const kcal = Number(document.getElementById('custom-kcal').value);
+      const meal = document.getElementById('custom-meal').value;
+      const p = document.getElementById('custom-protein').value === '' ? null : Number(document.getElementById('custom-protein').value);
+      const c = document.getElementById('custom-carbs').value === '' ? null : Number(document.getElementById('custom-carbs').value);
+      const f = document.getElementById('custom-fat').value === '' ? null : Number(document.getElementById('custom-fat').value);
+      const savePreset = document.getElementById('custom-save-preset').checked;
+
+      if (!name || isNaN(kcal) || kcal < 0) return;
+
+      const foodObj = {
+        id: 'c_' + Date.now(),
+        name,
+        unit: '1份',
+        kcal,
+        p,
+        c,
+        f,
+        cat: '我的常用',
+        isCustom: true,
+      };
+
+      if (savePreset) {
+        state.customFoods.unshift(foodObj);
+        safeSave(STORAGE_KEY_CUSTOM, state.customFoods);
+        renderFoodList();
+      }
+
+      addFoodToLog(foodObj, 1, meal);
+      showToast(`已將「${name}」加入${meal}`);
+      e.target.reset();
+    });
+
+    // API Key Modal
+    const apiModal = document.getElementById('api-modal');
+    document.getElementById('open-api-modal-btn').addEventListener('click', () => {
+      document.getElementById('api-key-input').value = state.apiKey || '';
+      apiModal.classList.remove('hidden');
+    });
+    document.getElementById('close-api-modal-btn').addEventListener('click', () => apiModal.classList.add('hidden'));
+    document.getElementById('cancel-api-modal-btn').addEventListener('click', () => apiModal.classList.add('hidden'));
+    apiModal.addEventListener('click', (e) => {
+      if (e.target === apiModal) apiModal.classList.add('hidden');
+    });
+    document.getElementById('save-api-key-btn').addEventListener('click', () => {
+      state.apiKey = document.getElementById('api-key-input').value.trim();
+      safeSave(STORAGE_KEY_API, state.apiKey);
+      renderApiKeyStatus();
+      apiModal.classList.add('hidden');
+      showToast(state.apiKey ? '已儲存 Gemini API Key' : '已清除 API Key');
+    });
+    document.getElementById('clear-api-key-btn').addEventListener('click', () => {
+      state.apiKey = '';
+      document.getElementById('api-key-input').value = '';
+      safeSave(STORAGE_KEY_API, '');
+      renderApiKeyStatus();
+      apiModal.classList.add('hidden');
+      showToast('已清除 API Key');
+    });
+
+    // Goal Modals
+    const goalModal = document.getElementById('goal-modal');
+    document.getElementById('open-goal-btn').addEventListener('click', () => {
+      document.getElementById('goal-input').value = state.goal;
+      updateTdeePreview();
+      goalModal.classList.remove('hidden');
+    });
+    document.getElementById('close-goal-btn').addEventListener('click', () => {
+      goalModal.classList.add('hidden');
+    });
+    goalModal.addEventListener('click', (e) => {
+      if (e.target === goalModal) goalModal.classList.add('hidden');
+    });
+
+    document.getElementById('save-goal-btn').addEventListener('click', () => {
+      const val = Number(document.getElementById('goal-input').value);
+      if (!val || val < 500) {
+        showToast('請輸入有效的熱量目標');
+        return;
+      }
+      state.goal = Math.round(val);
+      safeSave(STORAGE_KEY_GOAL, state.goal);
+      renderDashboard();
+      goalModal.classList.add('hidden');
+      showToast(`已更新每日目標為 ${state.goal.toLocaleString()} kcal`);
+    });
+
+    ['tdee-gender', 'tdee-age', 'tdee-height', 'tdee-weight', 'tdee-activity'].forEach((id) => {
+      document.getElementById(id).addEventListener('input', updateTdeePreview);
+    });
+
+    document.getElementById('apply-tdee-btn').addEventListener('click', () => {
+      const tdee = updateTdeePreview();
+      document.getElementById('goal-input').value = tdee;
+      state.goal = tdee;
+      safeSave(STORAGE_KEY_GOAL, state.goal);
+      renderDashboard();
+      goalModal.classList.add('hidden');
+      showToast(`已套用估算目標 ${tdee.toLocaleString()} kcal`);
+    });
+
+    const clearModal = document.getElementById('clear-modal');
+    document.getElementById('open-clear-btn').addEventListener('click', () => {
+      if (state.logs.length === 0) {
+        showToast('今日紀錄已經是空的');
+        return;
+      }
+      clearModal.classList.remove('hidden');
+    });
+    document.getElementById('cancel-clear-btn').addEventListener('click', () => {
+      clearModal.classList.add('hidden');
+    });
+    clearModal.addEventListener('click', (e) => {
+      if (e.target === clearModal) clearModal.classList.add('hidden');
+    });
+    document.getElementById('confirm-clear-btn').addEventListener('click', () => {
+      state.logs = [];
+      persistLogs();
+      renderDashboard();
+      renderLogs();
+      clearModal.classList.add('hidden');
+      showToast('已清空今日飲食紀錄');
+    });
+
+    // Init
+    window.addEventListener('DOMContentLoaded', () => {
+      document.getElementById('today-date-label').textContent = getTodayStr();
+      const mealNow = getDefaultMealByTime();
+      document.getElementById('photo-meal-select').value = mealNow;
+      document.getElementById('default-meal-select').value = mealNow;
+      document.getElementById('custom-meal').value = mealNow;
+      document.getElementById('auto-add-toggle').checked = Boolean(state.autoAdd);
+      lucide.createIcons();
+      renderApiKeyStatus();
+      renderDashboard();
+      renderFoodList();
+      renderLogs();
+    });
+  </script>
+</body>
+</html>
